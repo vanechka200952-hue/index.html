@@ -3,97 +3,45 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ASCII Bloom — Quotes</title>
+  <title>Wish Tree — Telegram Mini App</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-
-    body {
-      background: #050208;
-      color: #ff4fa3;
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #040507;
+      color: #eef3f7;
       font-family: "Courier New", Consolas, monospace;
-      height: 100vh;
-      width: 100vw;
       overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      touch-action: none;
+      touch-action: manipulation;
     }
-
     canvas {
       display: block;
       width: 100%;
       height: 100%;
     }
-
-    .hud {
+    .replay-btn {
       position: fixed;
-      bottom: 20px;
-      left: 50%;
-      transform: translateX(-50%);
-      display: flex;
-      gap: 10px;
-      z-index: 10;
-      background: rgba(15, 5, 20, 0.78);
-      border: 1px solid rgba(255, 79, 163, 0.35);
-      padding: 8px 14px;
+      top: 14px;
+      right: 14px;
+      z-index: 20;
+      background: rgba(18, 22, 28, 0.72);
+      color: rgba(235, 242, 248, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.16);
       border-radius: 999px;
-      backdrop-filter: blur(8px);
-      max-width: 94vw;
-    }
-
-    .hud button {
-      background: transparent;
-      border: 1px solid rgba(255, 79, 163, 0.45);
-      color: #ffd1e8;
-      font-family: inherit;
-      font-size: 12px;
-      padding: 5px 12px;
-      border-radius: 999px;
-      cursor: pointer;
-      transition: 0.2s;
-      white-space: nowrap;
-    }
-
-    .hud button:active {
-      background: rgba(255, 79, 163, 0.3);
-      transform: scale(0.95);
-    }
-
-    .title-tag {
-      position: fixed;
-      top: 16px;
-      left: 50%;
-      transform: translateX(-50%);
+      padding: 6px 12px;
       font-size: 11px;
-      letter-spacing: 1.5px;
-      color: rgba(255, 160, 210, 0.62);
-      pointer-events: none;
-      text-transform: uppercase;
-      max-width: 92vw;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      font-family: inherit;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
     }
+    .replay-btn:active { transform: scale(0.96); }
   </style>
 </head>
 <body>
-  <div class="title-tag" id="topLabel">bloom.py — тишина и форма</div>
-  <canvas id="canvas"></canvas>
-
-  <div class="hud">
-    <button id="btnWord">Цитата</button>
-    <button id="btnTheme">Цвет</button>
-    <button id="btnPause">Пауза</button>
-  </div>
+  <button class="replay-btn" id="replayBtn">Повтор</button>
+  <canvas id="scene"></canvas>
 
   <script>
     if (window.Telegram && window.Telegram.WebApp) {
@@ -101,211 +49,330 @@
       window.Telegram.WebApp.expand();
     }
 
-    const canvas = document.getElementById("canvas");
+    const canvas = document.getElementById("scene");
     const ctx = canvas.getContext("2d");
 
-    const quotes = [
-      "тишина и форма ",
-      "всё проходит, остаётся след ",
-      "под небом без края ",
-      "между строк и теней ",
-      "не спеши быть понятым "
-    ];
-    let wordIdx = 0;
+    const CONFIG = {
+      headerText: "для тебя",
+      wordFill: "для тебя · с новым годом · ",
+      footerLine1: "с новым годом, для тебя",
+      footerLine2: "пусть всё задуманное сбудется",
+      codeLines: [
+        "wish.ts",
+        "const words = \"для тебя\"",
+        "const heart = fill(words)",
+        "const fir = grow(heart)",
+        "for (const branch of fir) {",
+        "  await branch.unfold()",
+        "}",
+        "const light = fir.glow()",
+        "light.spiralTo(fir.top)",
+        "await heart.pause()",
+        "heart.shine()",
+        "return heart.wish()"
+      ]
+    };
 
-    const themes = [
-      { name: "Crimson Bloom", hBase: 348, hRange: 26, s: 92 },
-      { name: "Neon Rose", hBase: 325, hRange: 45, s: 95 },
-      { name: "Cyber Violet", hBase: 272, hRange: 62, s: 88 },
-      { name: "Ash Gold", hBase: 28, hRange: 24, s: 75 }
-    ];
-    let themeIdx = 0;
-
-    let paused = false;
-    let t = 0;
-    let yaw = 0.2;
-    let pitch = 0.56;
-    let targetYaw = 0.2;
-    let targetPitch = 0.56;
-    let isDragging = false;
-    let lastX = 0, lastY = 0;
-
-    let cols = 96;
-    let rows = 58;
-    let cellW = 8;
-    let cellH = 11;
+    let width = 0, height = 0, dpr = 1;
+    let startTime = performance.now();
+    const sparks = [];
 
     function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      const fontSize = Math.max(8, Math.min(12.5, Math.floor(Math.min(w / 68, h / 44))));
-      cellW = fontSize * 0.68;
-      cellH = fontSize * 1.02;
-      cols = Math.min(128, Math.max(64, Math.floor(w / cellW)));
-      rows = Math.min(78, Math.max(40, Math.floor(h / cellH)));
-      ctx.font = `bold ${fontSize}px "Courier New", Consolas, monospace`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
     }
-
     window.addEventListener("resize", resize);
     resize();
 
-    canvas.addEventListener("pointerdown", (e) => {
-      isDragging = true;
-      lastX = e.clientX;
-      lastY = e.clientY;
-    });
+    function clamp01(v) {
+      return Math.max(0, Math.min(1, v));
+    }
 
-    window.addEventListener("pointermove", (e) => {
-      if (!isDragging) return;
-      const dx = e.clientX - lastX;
-      const dy = e.clientY - lastY;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      targetYaw += dx * 0.011;
-      targetPitch = Math.max(-0.45, Math.min(1.25, targetPitch + dy * 0.009));
-    });
+    function smoothstep(edge0, edge1, x) {
+      const t = clamp01((x - edge0) / (edge1 - edge0));
+      return t * t * (3 - 2 * t);
+    }
 
-    window.addEventListener("pointerup", () => {
-      isDragging = false;
-    });
+    function hash2(x, y) {
+      const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+      return s - Math.floor(s);
+    }
 
-    document.getElementById("btnWord").addEventListener("click", () => {
-      wordIdx = (wordIdx + 1) % quotes.length;
-      document.getElementById("topLabel").textContent = `bloom.py — ${quotes[wordIdx].trim()}`;
-    });
+    function drawAsciiHeart(cx, cy, size, progress, alpha, time) {
+      const cols = 34;
+      const rows = 24;
+      const cell = size / cols;
+      const chars = CONFIG.wordFill.replace(/\s+/g, "");
+      ctx.save();
+      ctx.font = `bold ${Math.max(8, cell * 1.05)}px "Courier New", monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
 
-    document.getElementById("btnTheme").addEventListener("click", () => {
-      themeIdx = (themeIdx + 1) % themes.length;
-    });
+      let idx = 0;
+      for (let r = 0; r < rows; r++) {
+        const ny = (r / (rows - 1)) * 2.4 - 1.25;
+        for (let c = 0; c < cols; c++) {
+          const nx = (c / (cols - 1)) * 2.6 - 1.3;
+          const x = nx * 1.15;
+          const y = -ny * 1.15 + 0.15;
+          const a = x * x + y * y - 1;
+          const inside = a * a * a - x * x * y * y * y <= 0.08;
+          if (!inside) continue;
 
-    document.getElementById("btnPause").addEventListener("click", (e) => {
-      paused = !paused;
-      e.target.textContent = paused ? "Старт" : "Пауза";
-    });
+          const radial = Math.hypot(nx, ny + 0.1);
+          const reveal = smoothstep(0.0, 0.9, progress * 1.35 - radial * 0.25);
+          if (reveal <= 0.02) continue;
 
-    // Плотный спиральный бутон/роза с Z-буфером, как на референсе
-    function render() {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
+          const ch = chars[idx % chars.length];
+          idx++;
 
-      ctx.fillStyle = "#050208";
-      ctx.fillRect(0, 0, w, h);
-
-      if (!paused && !isDragging) {
-        targetYaw += 0.014;
+          const shade = clamp01(0.55 - ny * 0.35 + Math.sin(time * 3 + c * 0.4) * 0.1);
+          const hue = 342 + shade * 18;
+          const light = 36 + shade * 38;
+          ctx.fillStyle = `hsla(${hue}, 88%, ${light}%, ${alpha * reveal})`;
+          ctx.fillText(ch, cx + (c - cols / 2) * cell, cy + (r - rows / 2) * cell * 0.85);
+        }
       }
-      t += paused ? 0 : 0.022;
-      yaw += (targetYaw - yaw) * 0.12;
-      pitch += (targetPitch - pitch) * 0.12;
+      ctx.restore();
+    }
 
-      const size = cols * rows;
-      const zbuf = new Float32Array(size);
-      const lbuf = new Float32Array(size);
-      const layerBuf = new Float32Array(size);
-      zbuf.fill(-Infinity);
+    function drawAsciiTree(cx, topY, treeH, treeW, unfoldP, glowP, spiralP, starP, time) {
+      const rows = 44;
+      const cellH = treeH / rows;
+      const fontSize = Math.max(7.5, Math.min(11.5, cellH * 0.96));
+      const word = CONFIG.wordFill;
 
-      const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
-      const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+      ctx.save();
+      ctx.font = `bold ${fontSize}px "Courier New", monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
 
-      const layers = 9;
-      const goldenAngle = 2.39996323;
-      const bloom = 0.88 + Math.sin(t) * 0.08;
+      const spiralPoints = [];
 
-      const scale = Math.min(cols * 0.44, rows * 0.52);
-      const offsetX = cols / 2;
-      const offsetY = rows / 2 + 1.2;
+      for (let r = 0; r < rows; r++) {
+        const v = r / (rows - 1);
+        const rowReveal = smoothstep(v * 0.65, v * 0.65 + 0.32, unfoldP);
+        if (rowReveal <= 0.01) continue;
 
-      for (let layer = 0; layer < layers; layer++) {
-        const lFrac = layer / (layers - 1);
-        const petalsInLayer = 5 + Math.floor(lFrac * 4);
-        const rBase = 0.12 + Math.pow(lFrac, 0.82) * 0.96;
+        const tier = Math.floor(v * 5);
+        const tierFrac = (v * 5) % 1;
+        const halfSpan = (0.08 + v * 0.92) * (0.62 + 0.48 * Math.sin(tierFrac * Math.PI * 0.82 + 0.2)) * (treeW * 0.5);
+        const colsInRow = Math.max(3, Math.floor((halfSpan * 2) / (fontSize * 0.72)));
+        const y = topY + v * treeH;
 
-        for (let p = 0; p < petalsInLayer; p++) {
-          const baseAngle = p * goldenAngle + layer * 0.72;
+        const spiralRadius = halfSpan * 0.92;
+        const spiralAngle = v * Math.PI * 6.4 - time * 1.4;
+        spiralPoints.push({
+          x: cx + Math.cos(spiralAngle) * spiralRadius,
+          y: y - 4,
+          v
+        });
 
-          for (let iu = 0; iu < 22; iu++) {
-            const u = (iu / 21) * 2 - 1;
-            const widthProfile = Math.sqrt(Math.max(0, 1 - u * u * 0.78));
+        for (let i = 0; i < colsInRow; i++) {
+          const u = colsInRow === 1 ? 0 : (i / (colsInRow - 1)) * 2 - 1;
+          const x = cx + u * halfSpan;
+          const rnd = hash2(i + tier * 17, r * 31);
+          if (rnd < 0.14) continue;
 
-            for (let iv = 0; iv < 18; iv++) {
-              const v = iv / 17;
-              const cup = Math.sin(v * Math.PI * 0.92);
-              const curlOut = Math.pow(v, 2.4) * (0.22 + lFrac * 0.48) * (1 - u * u * 0.45);
-              const angle = baseAngle + u * (0.45 + lFrac * 0.36) * (0.4 + 0.6 * v);
+          const distToSpiral = Math.abs(Math.sin(u * 2.4 + v * 15 - time * 2.6));
+          const lit = clamp01(glowP * (0.35 + (1 - distToSpiral) * 0.65));
 
-              const radius = rBase * (0.22 + cup * 0.98) - curlOut * 0.16;
-              const px = Math.cos(angle) * radius;
-              const pz = Math.sin(angle) * radius;
+          const ch = word[(r * 9 + i) % word.length];
+          if (ch === " ") continue;
 
-              const rimLift = (1 - Math.abs(u)) * 0.14 * v;
-              const py =
-                (v * (0.55 - lFrac * 0.24) * bloom) -
-                (1 - lFrac) * 0.34 +
-                rimLift -
-                Math.pow(u, 2) * 0.08 * v;
+          const edge = Math.abs(u);
+          const greenHue = 148 + rnd * 26 - edge * 14;
+          const goldMix = lit * smoothstep(0.55, 1.0, distToSpiral);
+          const hue = greenHue * (1 - goldMix) + 44 * goldMix;
+          const sat = 65 + lit * 28;
+          const lightness = 22 + rnd * 24 + lit * 34;
 
-              const x1 = px * cosY - pz * sinY;
-              const z1 = px * sinY + pz * cosY;
-              const y2 = py * cosP - z1 * sinP;
-              const z2 = py * sinP + z1 * cosP;
-
-              const perspective = 2.55 / (2.55 - z2 * 0.52);
-              const sx = Math.round(offsetX + x1 * scale * perspective);
-              const sy = Math.round(offsetY - y2 * scale * perspective);
-
-              if (sx >= 0 && sx < cols && sy >= 0 && sy < rows) {
-                const idx = sy * cols + sx;
-                if (z2 > zbuf[idx]) {
-                  zbuf[idx] = z2;
-                  const edgeBoost = (1 - widthProfile * 0.35) * 0.18;
-                  const light = Math.max(
-                    0.16,
-                    Math.min(1, 0.28 + (z2 + 0.85) * 0.42 + v * 0.28 + edgeBoost)
-                  );
-                  lbuf[idx] = light;
-                  layerBuf[idx] = lFrac;
-                }
-              }
-            }
-          }
+          ctx.fillStyle = `hsla(${hue}, ${sat}%, ${lightness}%, ${rowReveal * 0.95})`;
+          ctx.fillText(ch, x, y);
         }
       }
 
-      const phrase = quotes[wordIdx];
-      const theme = themes[themeIdx];
-      const startX = (w - cols * cellW) / 2 + cellW / 2;
-      const startY = (h - rows * cellH) / 2 + cellH / 2;
+      // Золотая спираль вокруг ёлки
+      if (spiralP > 0.01 && spiralPoints.length > 2) {
+        const count = Math.floor(spiralPoints.length * spiralP);
+        ctx.save();
+        ctx.lineCap = "round";
+        for (let i = 1; i < count; i++) {
+          const p0 = spiralPoints[i - 1];
+          const p1 = spiralPoints[i];
+          const age = i / count;
+          ctx.strokeStyle = `rgba(255, 214, 118, ${0.18 + age * 0.72})`;
+          ctx.lineWidth = 1.4 + age * 2.2;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+        }
+        const head = spiralPoints[Math.max(0, count - 1)];
+        const grad = ctx.createRadialGradient(head.x, head.y, 1, head.x, head.y, 22);
+        grad.addColorStop(0, "rgba(255, 248, 215, 0.95)");
+        grad.addColorStop(0.45, "rgba(255, 195, 85, 0.45)");
+        grad.addColorStop(1, "rgba(255, 195, 85, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, 22, 0, Math.PI * 2);
+        ctx.fill();
 
-      for (let y = 0; y < rows; y++) {
-        for (let x = 0; x < cols; x++) {
-          const idx = y * cols + x;
-          if (zbuf[idx] === -Infinity) continue;
+        if (Math.random() < 0.75) {
+          sparks.push({
+            x: head.x + (Math.random() - 0.5) * 8,
+            y: head.y + (Math.random() - 0.5) * 8,
+            vx: (Math.random() - 0.5) * 1.4,
+            vy: -0.4 - Math.random() * 1.3,
+            life: 1
+          });
+        }
+        ctx.restore();
+      }
 
-          const light = lbuf[idx];
-          const lFrac = layerBuf[idx];
-          const ch = phrase[(x + y * 5) % phrase.length];
-          if (ch === " ") continue;
+      // Искры
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.x += s.vx;
+        s.y += s.vy;
+        s.life -= 0.025;
+        if (s.life <= 0) {
+          sparks.splice(i, 1);
+          continue;
+        }
+        ctx.fillStyle = `rgba(255, 226, 145, ${s.life})`;
+        ctx.fillRect(s.x, s.y, 2.2, 2.2);
+      }
 
-          const hue = (theme.hBase + lFrac * theme.hRange + Math.sin(t + x * 0.06) * 8) % 360;
-          const lightness = 18 + light * 58;
-          const alpha = 0.4 + light * 0.6;
+      // Звезда на вершине
+      if (starP > 0.01) {
+        const sy = topY - 12;
+        const rOuter = 18 * starP * (1 + Math.sin(time * 5) * 0.08);
+        const rInner = rOuter * 0.34;
+        ctx.save();
+        const glow = ctx.createRadialGradient(cx, sy, 1, cx, sy, rOuter * 2.4);
+        glow.addColorStop(0, `rgba(255, 246, 210, ${0.9 * starP})`);
+        glow.addColorStop(0.5, `rgba(255, 198, 92, ${0.32 * starP})`);
+        glow.addColorStop(1, "rgba(255, 198, 92, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(cx, sy, rOuter * 2.4, 0, Math.PI * 2);
+        ctx.fill();
 
-          ctx.fillStyle = `hsla(${hue}, ${theme.s}%, ${lightness}%, ${alpha})`;
-          ctx.fillText(ch, startX + x * cellW, startY + y * cellH);
+        ctx.fillStyle = `rgba(255, 245, 210, ${starP})`;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const rad = k % 2 === 0 ? rOuter : rInner;
+          const ang = (k * Math.PI) / 4 - Math.PI / 2;
+          const px = cx + Math.cos(ang) * rad;
+          const py = sy + Math.sin(ang) * rad;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    function drawCodeDock(progress) {
+      if (progress <= 0.01) return;
+      const boxW = Math.min(width - 28, 430);
+      const boxH = 128;
+      const x = (width - boxW) / 2;
+      const y = height - boxH - 18 + (1 - progress) * 40;
+
+      ctx.save();
+      ctx.globalAlpha = progress * 0.92;
+      ctx.fillStyle = "#0e1218";
+      ctx.strokeStyle = "rgba(255,255,255,0.12)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(x, y, boxW, boxH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '11px "Courier New", monospace';
+      ctx.textAlign = "left";
+      const visibleLines = Math.min(CONFIG.codeLines.length, 6);
+      const scroll = Math.max(0, Math.floor(progress * (CONFIG.codeLines.length - visibleLines + 1)));
+
+      for (let i = 0; i < visibleLines; i++) {
+        const idx = Math.min(CONFIG.codeLines.length - 1, scroll + i);
+        const line = CONFIG.codeLines[idx];
+        ctx.fillStyle = idx === 0 ? "#8fa2b2" : (idx === scroll + visibleLines - 1 ? "#ffd57e" : "#b8d4c8");
+        ctx.fillText(`${idx + 1}  ${line}`, x + 14, y + 20 + i * 17);
+      }
+      ctx.restore();
+    }
+
+    function render(now) {
+      const elapsed = (now - startTime) / 1000;
+      const t = elapsed % 18;
+
+      ctx.fillStyle = "#040507";
+      ctx.fillRect(0, 0, width, height);
+
+      // Верхний печатающийся заголовок
+      const typedCount = Math.min(CONFIG.headerText.length, Math.floor(t * 9));
+      const cursor = Math.floor(elapsed * 2.4) % 2 === 0 ? "|" : "";
+      ctx.save();
+      ctx.font = '500 17px "Courier New", monospace';
+      ctx.fillStyle = "rgba(242, 246, 250, 0.9)";
+      ctx.textAlign = "center";
+      ctx.fillText(CONFIG.headerText.slice(0, typedCount) + cursor, width / 2, 46);
+      ctx.restore();
+
+      const cx = width / 2;
+      const treeW = Math.min(width * 0.86, 360);
+      const treeH = Math.min(height * 0.52, 370);
+      const topY = Math.max(84, height * 0.17);
+
+      if (t < 3.4) {
+        const p = smoothstep(0.2, 2.2, t);
+        const out = 1 - smoothstep(2.9, 3.4, t);
+        drawAsciiHeart(cx, topY + treeH * 0.44, Math.min(width * 0.68, 260), p, out, elapsed);
+      } else {
+        const tt = t - 3.4;
+        const unfoldP = smoothstep(0.0, 2.4, tt);
+        const spiralP = smoothstep(1.6, 5.2, tt);
+        const starP = smoothstep(4.4, 5.6, tt);
+        const glowP = smoothstep(2.2, 6.2, tt);
+        drawAsciiTree(cx, topY, treeH, treeW, unfoldP, glowP, spiralP, starP, elapsed);
+
+        const codeIn = smoothstep(0.2, 1.0, tt) * (1 - smoothstep(7.2, 8.2, tt));
+        drawCodeDock(codeIn);
+
+        const captionP = smoothstep(6.8, 8.4, tt);
+        if (captionP > 0.01) {
+          ctx.save();
+          ctx.textAlign = "center";
+          ctx.globalAlpha = captionP;
+          ctx.font = '600 16px "Courier New", monospace';
+          ctx.fillStyle = "#ff6b8b";
+          ctx.fillText(CONFIG.footerLine1, cx, topY + treeH + 34);
+          ctx.font = '13px "Courier New", monospace';
+          ctx.fillStyle = "rgba(235, 240, 246, 0.78)";
+          ctx.fillText(CONFIG.footerLine2, cx, topY + treeH + 56);
+          ctx.restore();
         }
       }
 
       requestAnimationFrame(render);
     }
 
-    render();
+    document.getElementById("replayBtn").addEventListener("click", () => {
+      sparks.length = 0;
+      startTime = performance.now();
+    });
+
+    requestAnimationFrame(render);
   </script>
 </body>
 </html>
