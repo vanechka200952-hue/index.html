@@ -2,377 +2,345 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Wish Tree — Telegram Mini App</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Секретный подарок</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body {
-      width: 100%;
-      height: 100%;
-      background: #040507;
-      color: #eef3f7;
-      font-family: "Courier New", Consolas, monospace;
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #0d0f14;
+      color: #f3f4f6;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
       overflow: hidden;
-      touch-action: manipulation;
+      padding: 16px;
     }
-    canvas {
-      display: block;
+
+    .hint {
+      font-size: 13px;
+      color: #9ca3af;
+      margin-bottom: 14px;
+      letter-spacing: 0.5px;
+      text-align: center;
+      transition: opacity 0.4s;
+    }
+
+    .card {
+      position: relative;
+      width: 300px;
+      height: 340px;
+      border-radius: 18px;
+      background: radial-gradient(circle at center, #1f1b2e 0%, #11131a 100%);
+      border: 1px solid #2e2a40;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding-bottom: 24px;
+    }
+
+    .prize-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
       width: 100%;
       height: 100%;
     }
-    .replay-btn {
-      position: fixed;
-      top: 14px;
-      right: 14px;
-      z-index: 20;
-      background: rgba(18, 22, 28, 0.72);
-      color: rgba(235, 242, 248, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-radius: 999px;
-      padding: 6px 12px;
-      font-size: 11px;
-      font-family: inherit;
-      cursor: pointer;
-      backdrop-filter: blur(6px);
+
+    .dildo {
+      font-size: 16px;
+      line-height: 1.05;
+      white-space: pre;
+      color: #ff6b9d;
+      text-shadow: 0 0 12px rgba(255, 107, 157, 0.7);
+      transform: translateY(110px) scale(0.8);
+      opacity: 0;
+      transition: transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.4s ease;
+      margin-bottom: -8px;
+      z-index: 1;
     }
-    .replay-btn:active { transform: scale(0.96); }
+
+    .card.opened .dildo {
+      transform: translateY(-10px) scale(1);
+      opacity: 1;
+      animation: wiggle 2.2s ease-in-out infinite 0.7s;
+    }
+
+    @keyframes wiggle {
+      0%, 100% { transform: translateY(-10px) rotate(0deg); }
+      25% { transform: translateY(-14px) rotate(-4deg); }
+      75% { transform: translateY(-12px) rotate(4deg); }
+    }
+
+    .box-lid {
+      font-size: 15px;
+      line-height: 1.05;
+      white-space: pre;
+      color: #e5b869;
+      z-index: 2;
+      transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.5s;
+    }
+
+    .card.opened .box-lid {
+      transform: translate(110px, -170px) rotate(32deg);
+      opacity: 0;
+    }
+
+    .box-body {
+      font-size: 15px;
+      line-height: 1.05;
+      white-space: pre;
+      color: #e5b869;
+      text-shadow: 0 0 8px rgba(229, 184, 105, 0.35);
+      z-index: 3;
+    }
+
+    .msg {
+      margin-top: 12px;
+      font-size: 14px;
+      color: #f9a8d4;
+      text-align: center;
+      padding: 0 12px;
+      opacity: 0;
+      transition: opacity 0.6s 0.4s;
+      z-index: 3;
+    }
+
+    .card.opened .msg { opacity: 1; }
+
+    canvas#scratch {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+      cursor: pointer;
+      touch-action: none;
+      transition: opacity 0.5s ease;
+    }
+
+    canvas#scratch.done {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .reset-btn {
+      margin-top: 16px;
+      background: #1f2430;
+      color: #d1d5db;
+      border: 1px solid #374151;
+      border-radius: 10px;
+      padding: 8px 16px;
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s 0.6s;
+    }
+
+    .reset-btn.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .spark {
+      position: fixed;
+      pointer-events: none;
+      font-size: 16px;
+      color: #ff6b9d;
+      z-index: 99;
+      animation: pop 0.9s ease-out forwards;
+    }
+
+    @keyframes pop {
+      to {
+        transform: translate(var(--dx), var(--dy)) rotate(180deg) scale(0.4);
+        opacity: 0;
+      }
+    }
   </style>
 </head>
 <body>
-  <button class="replay-btn" id="replayBtn">Повтор</button>
-  <canvas id="scene"></canvas>
+  <div class="hint" id="hint">Сотри обёртку пальцем ✦</div>
+
+  <div class="card" id="card">
+    <div class="prize-wrap">
+      <div class="dildo" id="dildo">   ___
+  /   \
+ | ( ) |
+  \___/
+  |   |
+  |   |
+  |   |
+  |   |
+ ( ) ( )</div>
+      <div class="box-lid">  .---.   .---.
+ _|___|_ _|___|_
+/===============\</div>
+      <div class="box-body">|       |       |
+|       |       |
+|       |       |
+\_______________/</div>
+      <div class="msg" id="msg">Сюрприз для тебя</div>
+    </div>
+    <canvas id="scratch"></canvas>
+  </div>
+
+  <button class="reset-btn" id="resetBtn">Запаковать обратно</button>
 
   <script>
-    if (window.Telegram && window.Telegram.WebApp) {
-      window.Telegram.WebApp.ready();
-      window.Telegram.WebApp.expand();
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
     }
 
-    const canvas = document.getElementById("scene");
-    const ctx = canvas.getContext("2d");
+    // Текст из URL (?msg=...) или по умолчанию
+    const params = new URLSearchParams(location.search);
+    const customMsg = params.get('msg');
+    if (customMsg) document.getElementById('msg').textContent = customMsg;
 
-    const CONFIG = {
-      headerText: "для тебя",
-      wordFill: "для тебя · с новым годом · ",
-      footerLine1: "с новым годом, для тебя",
-      footerLine2: "пусть всё задуманное сбудется",
-      codeLines: [
-        "wish.ts",
-        "const words = \"для тебя\"",
-        "const heart = fill(words)",
-        "const fir = grow(heart)",
-        "for (const branch of fir) {",
-        "  await branch.unfold()",
-        "}",
-        "const light = fir.glow()",
-        "light.spiralTo(fir.top)",
-        "await heart.pause()",
-        "heart.shine()",
-        "return heart.wish()"
-      ]
-    };
+    const card = document.getElementById('card');
+    const canvas = document.getElementById('scratch');
+    const ctx = canvas.getContext('2d');
+    const hint = document.getElementById('hint');
+    const resetBtn = document.getElementById('resetBtn');
 
-    let width = 0, height = 0, dpr = 1;
-    let startTime = performance.now();
-    const sparks = [];
+    let isDrawing = false;
+    let opened = false;
+    let lastCheck = 0;
 
-    function resize() {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    window.addEventListener("resize", resize);
-    resize();
-
-    function clamp01(v) {
-      return Math.max(0, Math.min(1, v));
+    function haptic(type = 'light') {
+      try { tg?.HapticFeedback?.impactOccurred(type); } catch {}
     }
 
-    function smoothstep(edge0, edge1, x) {
-      const t = clamp01((x - edge0) / (edge1 - edge0));
-      return t * t * (3 - 2 * t);
-    }
+    function initScratch() {
+      opened = false;
+      card.classList.remove('opened');
+      canvas.classList.remove('done');
+      resetBtn.classList.remove('show');
+      hint.textContent = 'Сотри обёртку пальцем ✦';
 
-    function hash2(x, y) {
-      const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
-      return s - Math.floor(s);
-    }
+      const rect = card.getBoundingClientRect();
+      canvas.width = rect.width;
+      canvas.height = rect.height;
 
-    function drawAsciiHeart(cx, cy, size, progress, alpha, time) {
-      const cols = 34;
-      const rows = 24;
-      const cell = size / cols;
-      const chars = CONFIG.wordFill.replace(/\s+/g, "");
-      ctx.save();
-      ctx.font = `bold ${Math.max(8, cell * 1.05)}px "Courier New", monospace`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
+      ctx.globalCompositeOperation = 'source-over';
+      // Тёмная подарочная обёртка
+      ctx.fillStyle = '#1d1424';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      let idx = 0;
-      for (let r = 0; r < rows; r++) {
-        const ny = (r / (rows - 1)) * 2.4 - 1.25;
-        for (let c = 0; c < cols; c++) {
-          const nx = (c / (cols - 1)) * 2.6 - 1.3;
-          const x = nx * 1.15;
-          const y = -ny * 1.15 + 0.15;
-          const a = x * x + y * y - 1;
-          const inside = a * a * a - x * x * y * y * y <= 0.08;
-          if (!inside) continue;
-
-          const radial = Math.hypot(nx, ny + 0.1);
-          const reveal = smoothstep(0.0, 0.9, progress * 1.35 - radial * 0.25);
-          if (reveal <= 0.02) continue;
-
-          const ch = chars[idx % chars.length];
-          idx++;
-
-          const shade = clamp01(0.55 - ny * 0.35 + Math.sin(time * 3 + c * 0.4) * 0.1);
-          const hue = 342 + shade * 18;
-          const light = 36 + shade * 38;
-          ctx.fillStyle = `hsla(${hue}, 88%, ${light}%, ${alpha * reveal})`;
-          ctx.fillText(ch, cx + (c - cols / 2) * cell, cy + (r - rows / 2) * cell * 0.85);
-        }
-      }
-      ctx.restore();
-    }
-
-    function drawAsciiTree(cx, topY, treeH, treeW, unfoldP, glowP, spiralP, starP, time) {
-      const rows = 44;
-      const cellH = treeH / rows;
-      const fontSize = Math.max(7.5, Math.min(11.5, cellH * 0.96));
-      const word = CONFIG.wordFill;
-
-      ctx.save();
-      ctx.font = `bold ${fontSize}px "Courier New", monospace`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-
-      const spiralPoints = [];
-
-      for (let r = 0; r < rows; r++) {
-        const v = r / (rows - 1);
-        const rowReveal = smoothstep(v * 0.65, v * 0.65 + 0.32, unfoldP);
-        if (rowReveal <= 0.01) continue;
-
-        const tier = Math.floor(v * 5);
-        const tierFrac = (v * 5) % 1;
-        const halfSpan = (0.08 + v * 0.92) * (0.62 + 0.48 * Math.sin(tierFrac * Math.PI * 0.82 + 0.2)) * (treeW * 0.5);
-        const colsInRow = Math.max(3, Math.floor((halfSpan * 2) / (fontSize * 0.72)));
-        const y = topY + v * treeH;
-
-        const spiralRadius = halfSpan * 0.92;
-        const spiralAngle = v * Math.PI * 6.4 - time * 1.4;
-        spiralPoints.push({
-          x: cx + Math.cos(spiralAngle) * spiralRadius,
-          y: y - 4,
-          v
-        });
-
-        for (let i = 0; i < colsInRow; i++) {
-          const u = colsInRow === 1 ? 0 : (i / (colsInRow - 1)) * 2 - 1;
-          const x = cx + u * halfSpan;
-          const rnd = hash2(i + tier * 17, r * 31);
-          if (rnd < 0.14) continue;
-
-          const distToSpiral = Math.abs(Math.sin(u * 2.4 + v * 15 - time * 2.6));
-          const lit = clamp01(glowP * (0.35 + (1 - distToSpiral) * 0.65));
-
-          const ch = word[(r * 9 + i) % word.length];
-          if (ch === " ") continue;
-
-          const edge = Math.abs(u);
-          const greenHue = 148 + rnd * 26 - edge * 14;
-          const goldMix = lit * smoothstep(0.55, 1.0, distToSpiral);
-          const hue = greenHue * (1 - goldMix) + 44 * goldMix;
-          const sat = 65 + lit * 28;
-          const lightness = 22 + rnd * 24 + lit * 34;
-
-          ctx.fillStyle = `hsla(${hue}, ${sat}%, ${lightness}%, ${rowReveal * 0.95})`;
-          ctx.fillText(ch, x, y);
-        }
-      }
-
-      // Золотая спираль вокруг ёлки
-      if (spiralP > 0.01 && spiralPoints.length > 2) {
-        const count = Math.floor(spiralPoints.length * spiralP);
-        ctx.save();
-        ctx.lineCap = "round";
-        for (let i = 1; i < count; i++) {
-          const p0 = spiralPoints[i - 1];
-          const p1 = spiralPoints[i];
-          const age = i / count;
-          ctx.strokeStyle = `rgba(255, 214, 118, ${0.18 + age * 0.72})`;
-          ctx.lineWidth = 1.4 + age * 2.2;
-          ctx.beginPath();
-          ctx.moveTo(p0.x, p0.y);
-          ctx.lineTo(p1.x, p1.y);
-          ctx.stroke();
-        }
-        const head = spiralPoints[Math.max(0, count - 1)];
-        const grad = ctx.createRadialGradient(head.x, head.y, 1, head.x, head.y, 22);
-        grad.addColorStop(0, "rgba(255, 248, 215, 0.95)");
-        grad.addColorStop(0.45, "rgba(255, 195, 85, 0.45)");
-        grad.addColorStop(1, "rgba(255, 195, 85, 0)");
-        ctx.fillStyle = grad;
+      // Диагональные полосы
+      ctx.strokeStyle = 'rgba(139, 28, 58, 0.35)';
+      ctx.lineWidth = 10;
+      for (let i = -canvas.height; i < canvas.width + canvas.height; i += 28) {
         ctx.beginPath();
-        ctx.arc(head.x, head.y, 22, 0, Math.PI * 2);
-        ctx.fill();
-
-        if (Math.random() < 0.75) {
-          sparks.push({
-            x: head.x + (Math.random() - 0.5) * 8,
-            y: head.y + (Math.random() - 0.5) * 8,
-            vx: (Math.random() - 0.5) * 1.4,
-            vy: -0.4 - Math.random() * 1.3,
-            life: 1
-          });
-        }
-        ctx.restore();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i - canvas.height, canvas.height);
+        ctx.stroke();
       }
 
-      // Искры
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const s = sparks[i];
-        s.x += s.vx;
-        s.y += s.vy;
-        s.life -= 0.025;
-        if (s.life <= 0) {
-          sparks.splice(i, 1);
-          continue;
-        }
-        ctx.fillStyle = `rgba(255, 226, 145, ${s.life})`;
-        ctx.fillRect(s.x, s.y, 2.2, 2.2);
-      }
+      // Лента крестом
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(canvas.width / 2 - 14, 0, 28, canvas.height);
+      ctx.fillRect(0, canvas.height / 2 - 14, canvas.width, 28);
 
-      // Звезда на вершине
-      if (starP > 0.01) {
-        const sy = topY - 12;
-        const rOuter = 18 * starP * (1 + Math.sin(time * 5) * 0.08);
-        const rInner = rOuter * 0.34;
-        ctx.save();
-        const glow = ctx.createRadialGradient(cx, sy, 1, cx, sy, rOuter * 2.4);
-        glow.addColorStop(0, `rgba(255, 246, 210, ${0.9 * starP})`);
-        glow.addColorStop(0.5, `rgba(255, 198, 92, ${0.32 * starP})`);
-        glow.addColorStop(1, "rgba(255, 198, 92, 0)");
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(cx, sy, rOuter * 2.4, 0, Math.PI * 2);
-        ctx.fill();
+      // Бант и текст
+      ctx.fillStyle = '#f5d08a';
+      ctx.font = 'bold 16px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('✦ СЕКРЕТНЫЙ ПОДАРОК ✦', canvas.width / 2, canvas.height / 2 - 36);
+      ctx.font = '13px monospace';
+      ctx.fillStyle = '#e5e7eb';
+      ctx.fillText('три здесь, чтобы открыть', canvas.width / 2, canvas.height / 2 + 52);
 
-        ctx.fillStyle = `rgba(255, 245, 210, ${starP})`;
-        ctx.beginPath();
-        for (let k = 0; k < 8; k++) {
-          const rad = k % 2 === 0 ? rOuter : rInner;
-          const ang = (k * Math.PI) / 4 - Math.PI / 2;
-          const px = cx + Math.cos(ang) * rad;
-          const py = sy + Math.sin(ang) * rad;
-          if (k === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
-
-      ctx.restore();
+      ctx.globalCompositeOperation = 'destination-out';
     }
 
-    function drawCodeDock(progress) {
-      if (progress <= 0.01) return;
-      const boxW = Math.min(width - 28, 430);
-      const boxH = 128;
-      const x = (width - boxW) / 2;
-      const y = height - boxH - 18 + (1 - progress) * 40;
+    function getPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const point = e.touches ? e.touches[0] : e;
+      return { x: point.clientX - rect.left, y: point.clientY - rect.top };
+    }
 
-      ctx.save();
-      ctx.globalAlpha = progress * 0.92;
-      ctx.fillStyle = "#0e1218";
-      ctx.strokeStyle = "rgba(255,255,255,0.12)";
-      ctx.lineWidth = 1;
+    function scratch(e) {
+      if (!isDrawing || opened) return;
+      e.preventDefault();
+      const { x, y } = getPos(e);
       ctx.beginPath();
-      ctx.roundRect(x, y, boxW, boxH, 12);
+      ctx.arc(x, y, 26, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
 
-      ctx.font = '11px "Courier New", monospace';
-      ctx.textAlign = "left";
-      const visibleLines = Math.min(CONFIG.codeLines.length, 6);
-      const scroll = Math.max(0, Math.floor(progress * (CONFIG.codeLines.length - visibleLines + 1)));
-
-      for (let i = 0; i < visibleLines; i++) {
-        const idx = Math.min(CONFIG.codeLines.length - 1, scroll + i);
-        const line = CONFIG.codeLines[idx];
-        ctx.fillStyle = idx === 0 ? "#8fa2b2" : (idx === scroll + visibleLines - 1 ? "#ffd57e" : "#b8d4c8");
-        ctx.fillText(`${idx + 1}  ${line}`, x + 14, y + 20 + i * 17);
+      const now = Date.now();
+      if (now - lastCheck > 150) {
+        lastCheck = now;
+        haptic('light');
+        checkProgress();
       }
-      ctx.restore();
     }
 
-    function render(now) {
-      const elapsed = (now - startTime) / 1000;
-      const t = elapsed % 18;
-
-      ctx.fillStyle = "#040507";
-      ctx.fillRect(0, 0, width, height);
-
-      // Верхний печатающийся заголовок
-      const typedCount = Math.min(CONFIG.headerText.length, Math.floor(t * 9));
-      const cursor = Math.floor(elapsed * 2.4) % 2 === 0 ? "|" : "";
-      ctx.save();
-      ctx.font = '500 17px "Courier New", monospace';
-      ctx.fillStyle = "rgba(242, 246, 250, 0.9)";
-      ctx.textAlign = "center";
-      ctx.fillText(CONFIG.headerText.slice(0, typedCount) + cursor, width / 2, 46);
-      ctx.restore();
-
-      const cx = width / 2;
-      const treeW = Math.min(width * 0.86, 360);
-      const treeH = Math.min(height * 0.52, 370);
-      const topY = Math.max(84, height * 0.17);
-
-      if (t < 3.4) {
-        const p = smoothstep(0.2, 2.2, t);
-        const out = 1 - smoothstep(2.9, 3.4, t);
-        drawAsciiHeart(cx, topY + treeH * 0.44, Math.min(width * 0.68, 260), p, out, elapsed);
-      } else {
-        const tt = t - 3.4;
-        const unfoldP = smoothstep(0.0, 2.4, tt);
-        const spiralP = smoothstep(1.6, 5.2, tt);
-        const starP = smoothstep(4.4, 5.6, tt);
-        const glowP = smoothstep(2.2, 6.2, tt);
-        drawAsciiTree(cx, topY, treeH, treeW, unfoldP, glowP, spiralP, starP, elapsed);
-
-        const codeIn = smoothstep(0.2, 1.0, tt) * (1 - smoothstep(7.2, 8.2, tt));
-        drawCodeDock(codeIn);
-
-        const captionP = smoothstep(6.8, 8.4, tt);
-        if (captionP > 0.01) {
-          ctx.save();
-          ctx.textAlign = "center";
-          ctx.globalAlpha = captionP;
-          ctx.font = '600 16px "Courier New", monospace';
-          ctx.fillStyle = "#ff6b8b";
-          ctx.fillText(CONFIG.footerLine1, cx, topY + treeH + 34);
-          ctx.font = '13px "Courier New", monospace';
-          ctx.fillStyle = "rgba(235, 240, 246, 0.78)";
-          ctx.fillText(CONFIG.footerLine2, cx, topY + treeH + 56);
-          ctx.restore();
-        }
+    function checkProgress() {
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      let cleared = 0;
+      const step = 16;
+      for (let i = 3; i < data.length; i += 4 * step) {
+        if (data[i] === 0) cleared++;
       }
-
-      requestAnimationFrame(render);
+      const total = data.length / (4 * step);
+      if (cleared / total > 0.42) reveal();
     }
 
-    document.getElementById("replayBtn").addEventListener("click", () => {
-      sparks.length = 0;
-      startTime = performance.now();
-    });
+    function spawnSparks() {
+      const rect = card.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const chars = ['*', '✦', '•', '❤', '+'];
+      for (let i = 0; i < 22; i++) {
+        const el = document.createElement('span');
+        el.className = 'spark';
+        el.textContent = chars[i % chars.length];
+        el.style.left = cx + 'px';
+        el.style.top = cy + 'px';
+        const angle = (Math.PI * 2 * i) / 22;
+        const dist = 70 + Math.random() * 90;
+        el.style.setProperty('--dx', Math.cos(angle) * dist + 'px');
+        el.style.setProperty('--dy', Math.sin(angle) * dist - 40 + 'px');
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 950);
+      }
+    }
 
-    requestAnimationFrame(render);
+    function reveal() {
+      opened = true;
+      canvas.classList.add('done');
+      card.classList.add('opened');
+      hint.textContent = 'Сюрприз!';
+      resetBtn.classList.add('show');
+      haptic('heavy');
+      spawnSparks();
+    }
+
+    canvas.addEventListener('mousedown', () => isDrawing = true);
+    canvas.addEventListener('mousemove', scratch);
+    window.addEventListener('mouseup', () => isDrawing = false);
+
+    canvas.addEventListener('touchstart', (e) => { isDrawing = true; scratch(e); }, { passive: false });
+    canvas.addEventListener('touchmove', scratch, { passive: false });
+    window.addEventListener('touchend', () => isDrawing = false);
+
+    resetBtn.addEventListener('click', initScratch);
+
+    window.addEventListener('load', initScratch);
   </script>
 </body>
 </html>
